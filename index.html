@@ -21,7 +21,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=70">
+<link rel="stylesheet" href="styles.css?v=71">
 </head>
 <body>
 <div id="launch" hidden aria-hidden="true">
@@ -139,6 +139,7 @@
       <div class="seekrow"><span class="t-cur">0:00</span><input class="seek" type="range" min="0" max="1000" value="0" aria-label="Drag to move through the song"><span class="t-dur">0:00</span></div>
     </div>
     <div class="p-right">
+      <button class="icon-btn b-cast" data-act="cast" data-ic="cast" aria-label="Cast to a speaker or TV" hidden></button>
       <button class="icon-btn b-mini" data-act="mini-player" data-ic="pip" aria-label="Mini player: a small window that stays on top" hidden></button>
       <a class="icon-btn" href="#/queue" data-ic="queue" aria-label="Queue: what plays next"></a>
       <span class="vol-ic" data-ic="volume"></span>
@@ -174,7 +175,7 @@
   <header>
     <button class="icon-btn" data-act="close-np" data-ic="down" aria-label="Close now playing"></button>
     <span>Now playing</span>
-    <span class="np-hbtns"><button class="icon-btn" id="np-share" data-act="np-share-card" data-ic="share" aria-label="Share this song as a picture" hidden></button><button class="icon-btn" data-act="np-menu" data-ic="dots" aria-label="More options and sleep timer"></button></span>
+    <span class="np-hbtns"><button class="icon-btn b-cast" data-act="cast" data-ic="cast" aria-label="Cast to a speaker or TV" hidden></button><button class="icon-btn" id="np-share" data-act="np-share-card" data-ic="share" aria-label="Share this song as a picture" hidden></button><button class="icon-btn" data-act="np-menu" data-ic="dots" aria-label="More options and sleep timer"></button></span>
   </header>
   <div id="np-art" class="art"></div>
   <div class="np-meta">
@@ -323,7 +324,7 @@
 <input type="file" id="pl-input" multiple accept=".csv,.tsv,.m3u,.m3u8,.pls,.txt,text/csv,audio/x-mpegurl,audio/mpegurl,audio/x-scpls,text/plain" hidden>
 <input type="file" id="dir-input" webkitdirectory multiple hidden>
 <audio id="audio" preload="auto"></audio>
-<script type="module" src="app.js?v=70"></script>
+<script type="module" src="app.js?v=71"></script>
 <script data-goatcounter="https://seylumi.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <script>
 (function () {

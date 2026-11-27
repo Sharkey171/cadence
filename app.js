@@ -91,6 +91,7 @@ const ICONS = {
   star: stroke('<path d="M12 3.500l2.600 5.300 5.900.900-4.300 4.100 1 5.800L12 16.800l-5.200 2.800 1-5.800-4.300-4.100 5.900-.900z"/>'),
   qr: stroke('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/>'),
   pip: stroke('<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor"/>'),
+  cast: stroke('<path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><circle cx="2.5" cy="19.5" r=".8" fill="currentColor"/>'),
   moon: stroke('<path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/>'),
   up: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   dn: stroke('<path d="M12 5v14M6 13l6 6 6-6"/>'),
@@ -144,7 +145,7 @@ const has = id => S.tracks.has(id) || S.remote.has(id);
 const rowsOf = id => $$('.row').filter(r => r.dataset.id === id);
 // Each theme sets the whole palette; the accent can still be changed on top of it.
 // ---- version and links (bump APP_VERSION together with VERSION in sw.js and ?v= in index.html) ----
-const APP_VERSION = 70;
+const APP_VERSION = 71;
 // Opened as the Google Play app? Google's rules don't allow tips to the developer outside Play billing, so the
 // donate button is left out there. The Play app reports itself through the referrer on its first page load.
 // Hidden testing menu: tap the version number in Settings five times.
@@ -159,6 +160,7 @@ const LINKS = {
   donate: 'https://www.paypal.me/sharkeypaul9',      // PayPal.me link for "Support the app" (button hidden when empty)
 };
 const RELEASES = [
+  { v: 71, date: '2026-11-27', notes: ['Cast radio, podcasts and free music to a Chromecast or Google Nest speaker (the cast button by the player)'] },
   { v: 70, date: '2026-11-19', notes: ['Copy problem report (Settings → About): if something goes wrong, send it to the developer to help fix it. It never includes song names'] },
   { v: 68, date: '2026-11-15', notes: ['Storage manager (Settings → Manage storage): see what is using space, and free it by removing played podcast episodes, downloads or the biggest songs'] },
   { v: 67, date: '2026-11-15', notes: ['Tidy my library (Settings): cleans up messy song names, fills in missing artists, unifies artist spellings and looks up missing albums, years and genres. You approve every fix, and it can be undone', 'A welcome tour for people opening Seylumi for the first time'] },
@@ -823,6 +825,7 @@ const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYA
 // processed (a wired cross-origin stream plays as silence).
 const elA = audio, elB = new Audio(), elC = new Audio();
 const ELS = [elA, elB, elC];
+let castEl = null;   // the audio element that is casting to a speaker, if any
 elB.preload = elC.preload = 'auto';
 const onAudio = (ev, fn) => ELS.forEach(el => el.addEventListener(ev, e => { if (e.target === audio) fn(e); }));
 Object.defineProperty(window, 'player', { get: () => audio, configurable: true });   // the active element, for debugging
@@ -898,6 +901,7 @@ function stopEl(el) {
   if (el._url) { if (el._blob) URL.revokeObjectURL(el._url); el._url = null; el._blob = false; el.removeAttribute('src'); el.load(); }
 }
 function chooseEl(local, avoid) {
+  if (castEl && !local && castEl !== avoid) return castEl;   // keep online audio on the speaker it's casting to
   const c = ac && !local ? [elC] : [elA, elB];
   if (!avoid && c.includes(audio) && audio !== fadingEl) return audio;
   return c.find(e => e !== avoid && e !== fadingEl) || c.find(e => e !== avoid) || null;
@@ -1198,7 +1202,7 @@ function syncPlayer() {
   $$('.b-repeat').forEach(b => { b.classList.toggle('on', S.repeat !== 'off'); b.innerHTML = ic(S.repeat === 'one' ? 'repeat1' : 'repeat'); b.setAttribute('aria-label', { off: 'Repeat is off', all: 'Repeating the whole queue', one: 'Repeating this song' }[S.repeat]); });
   $$('.cur-like').forEach(b => { b.classList.toggle('on', !!t?.liked); b.setAttribute('aria-label', t?.liked ? 'Remove from liked songs' : 'Add to liked songs'); });
   document.title = t && on ? `${t.title} · ${t.artist || 'Seylumi'}` : 'Seylumi';
-  markPlaying(); syncTime(); syncMini();
+  markPlaying(); syncTime(); syncMini(); syncCast();
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = t ? new MediaMetadata({
       title: t.title, artist: t.artist || '', album: t.album || '',
@@ -1908,6 +1912,33 @@ async function newForYou() {
   const up = S.upnext.filter(has);
   if (up.length) tiles.push({ when: now, html: `<a class="card" href="#/online/podcasts"><div class="art mix-art" style="background:linear-gradient(135deg,#4361ee,#3a0ca3)">${ic('queue')}<b>${up.length}</b></div><div class="card-title" data-tr>Up next</div><div class="card-sub" data-tr>${up.length === 1 ? '1 episode waiting' : `${up.length} episodes waiting`}</div></a>` });
   return tiles.sort((a, b) => b.when - a.when).slice(0, 8).map(t => t.html);
+}
+
+/* ---------------- cast to a speaker or TV ---------------- */
+// Uses the browser's Remote Playback (Chromecast / Google Nest). The speaker fetches the audio itself from its
+// web address, so radio, podcasts and free music can be cast; songs stored on the phone can't.
+const canCast = () => 'remote' in HTMLMediaElement.prototype;
+function syncCast() {
+  $$('.b-cast').forEach(b => { b.hidden = !canCast(); b.classList.toggle('on', !!castEl); b.setAttribute('aria-label', castEl ? 'Casting. Tap to stop or change speaker' : 'Cast to a speaker or TV'); });
+}
+for (const el of ELS) if (el.remote) {
+  el.remote.addEventListener('connect', () => { castEl = el; syncCast(); toast('Casting to your speaker'); });
+  el.remote.addEventListener('disconnect', () => { if (castEl === el) { castEl = null; syncCast(); toast('Stopped casting'); } });
+}
+function castOwnSongTip() {
+  return ask({ title: 'Your own songs can’t be cast', text: 'Casting sends a web address to the speaker, and songs stored on your phone don’t have one. Radio, podcasts and free music can be cast. To hear your own music on another speaker: connect a Bluetooth speaker in your phone’s settings, or use Screen Cast in your phone’s quick settings to mirror Seylumi to a Chromecast or Google Nest.', ok: 'OK' });
+}
+async function castNow() {
+  const t = current();
+  if (!t) return toast('Play something first');
+  if (castEl && castEl === audio) { try { await castEl.remote.prompt(); } catch {} return; }   // the browser offers "stop casting" or another speaker
+  if (!t.url || S.dl[t.id] && !t.live) return castOwnSongTip();
+  if (S.loadedId !== t.id) { await loadCurrent(true); }
+  try { await audio.remote.prompt(); }
+  catch (e) {
+    if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return;   // closed the list
+    toast(e?.name === 'NotFoundError' ? 'No speakers or TVs found nearby. Check they are on the same Wi-Fi.' : 'This can’t be cast. Some stations only play on the phone.');
+  }
 }
 
 /* ---------------- problem report ---------------- */
@@ -3974,6 +4005,7 @@ const A = {
   'new-smart': newSmart, 'dedupe': removeDuplicates,
   'whats-new': showWhatsNew,
   'share-app': shareApp,
+  'cast': () => castNow(),
   'copy-report': async () => { const r = await problemReport(); try { await navigator.clipboard.writeText(r); toast('Problem report copied: paste it to the developer'); } catch { ask({ title: 'Problem report', text: 'Select all of this, copy it and send it to the developer.', input: r, ok: 'Done' }); } },
   'clear-report': () => { try { localStorage.removeItem(DIAG_KEY); } catch {} toast('Problem log cleared'); },
   'st-played': async () => removeDownloads((await storageInfo()).played, 'Only episodes marked as played are removed.'),

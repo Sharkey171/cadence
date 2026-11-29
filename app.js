@@ -148,7 +148,7 @@ const has = id => S.tracks.has(id) || S.remote.has(id);
 const rowsOf = id => $$('.row').filter(r => r.dataset.id === id);
 // Each theme sets the whole palette; the accent can still be changed on top of it.
 // ---- version and links (bump APP_VERSION together with VERSION in sw.js and ?v= in index.html) ----
-const APP_VERSION = 72;
+const APP_VERSION = 73;
 // Opened as the Google Play app? Google's rules don't allow tips to the developer outside Play billing, so the
 // donate button is left out there. The Play app reports itself through the referrer on its first page load.
 // Hidden testing menu: tap the version number in Settings five times.
@@ -163,6 +163,7 @@ const LINKS = {
   donate: 'https://www.paypal.me/sharkeypaul9',      // PayPal.me link for "Support the app" (button hidden when empty)
 };
 const RELEASES = [
+  { v: 73, date: '2026-11-14', notes: ['Seylumi has its own address: seylumi.ie'] },
   { v: 72, date: '2026-11-29', notes: ['The cast button now offers every way to play on another speaker: cast, Bluetooth (with your own songs), screen mirroring, and choosing the speaker on a computer'] },
   { v: 71, date: '2026-11-27', notes: ['Cast radio, podcasts and free music to a Chromecast or Google Nest speaker (the cast button by the player)'] },
   { v: 70, date: '2026-11-19', notes: ['Copy problem report (Settings → About): if something goes wrong, send it to the developer to help fix it. It never includes song names'] },
@@ -2508,7 +2509,7 @@ async function yearImage(d) {
   g.font = F(600, 40); g.globalAlpha = .85;
   const facts = [d.genre ? `${L('Top genre')}: ${d.genre}` : '', d.months[d.topMonth] ? `${L('Busiest month')}: ${new Date(d.y, d.topMonth, 1).toLocaleDateString(LANG, { month: 'long' })}` : ''].filter(Boolean);
   g.fillText(fit(facts.join('  ·  '), 600, 40, W - 160), 80, 1760);
-  g.font = F(500, 34); g.globalAlpha = .6; g.fillText('sharkey171.github.io/cadence', 80, 1850); g.globalAlpha = 1;
+  g.font = F(500, 34); g.globalAlpha = .6; g.fillText('seylumi.ie', 80, 1850); g.globalAlpha = 1;
   return new Promise(r => c.toBlob(r, 'image/png'));
 }
 let yearBlob = null;
@@ -3243,7 +3244,7 @@ function rateMenu(t) {
 }
 
 /* ---------------- share Seylumi (QR code) ---------------- */
-const APP_LINK = 'https://sharkey171.github.io/cadence/welcome.html';
+const APP_LINK = 'https://seylumi.ie/welcome.html';
 async function shareApp() {
   let svg = '';
   try {

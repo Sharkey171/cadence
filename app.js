@@ -92,6 +92,9 @@ const ICONS = {
   qr: stroke('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/>'),
   pip: stroke('<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor"/>'),
   cast: stroke('<path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><circle cx="2.5" cy="19.5" r=".8" fill="currentColor"/>'),
+  bt: stroke('<path d="m7 7 10 10-5 5V2l5 5L7 17"/>'),
+  mirror: stroke('<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+  speaker: stroke('<rect x="5" y="2" width="14" height="20" rx="3"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="6.5" r="1"/>'),
   moon: stroke('<path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/>'),
   up: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   dn: stroke('<path d="M12 5v14M6 13l6 6 6-6"/>'),
@@ -145,7 +148,7 @@ const has = id => S.tracks.has(id) || S.remote.has(id);
 const rowsOf = id => $$('.row').filter(r => r.dataset.id === id);
 // Each theme sets the whole palette; the accent can still be changed on top of it.
 // ---- version and links (bump APP_VERSION together with VERSION in sw.js and ?v= in index.html) ----
-const APP_VERSION = 71;
+const APP_VERSION = 72;
 // Opened as the Google Play app? Google's rules don't allow tips to the developer outside Play billing, so the
 // donate button is left out there. The Play app reports itself through the referrer on its first page load.
 // Hidden testing menu: tap the version number in Settings five times.
@@ -160,6 +163,7 @@ const LINKS = {
   donate: 'https://www.paypal.me/sharkeypaul9',      // PayPal.me link for "Support the app" (button hidden when empty)
 };
 const RELEASES = [
+  { v: 72, date: '2026-11-29', notes: ['The cast button now offers every way to play on another speaker: cast, Bluetooth (with your own songs), screen mirroring, and choosing the speaker on a computer'] },
   { v: 71, date: '2026-11-27', notes: ['Cast radio, podcasts and free music to a Chromecast or Google Nest speaker (the cast button by the player)'] },
   { v: 70, date: '2026-11-19', notes: ['Copy problem report (Settings → About): if something goes wrong, send it to the developer to help fix it. It never includes song names'] },
   { v: 68, date: '2026-11-15', notes: ['Storage manager (Settings → Manage storage): see what is using space, and free it by removing played podcast episodes, downloads or the biggest songs'] },
@@ -264,6 +268,7 @@ const TR_PATTERNS = [
   [/^(\d+) linked songs? plays? from your own folders and uses? no space in Seylumi\.$/, m => P('stlinked', { n: m[1] })],
   [/^Removed (\d+) downloads?$/, m => P('strm', { n: m[1] })],
   [/^Remove (\d+) downloads?\?$/, m => P('strmq', { n: m[1] })],
+  [/^Playing on (.+)$/, m => P('pon', { x: m[1] })],
   [/^Speed ([\d.]+)×$/, m => P('speed', { x: m[1] })],
   [/^(\d+) minutes$/, m => P('minutes', { n: m[1] })],
   [/^Stopping in (\d+) minutes$/, m => P('stoppingin', { n: m[1] })],
@@ -1919,7 +1924,7 @@ async function newForYou() {
 // web address, so radio, podcasts and free music can be cast; songs stored on the phone can't.
 const canCast = () => 'remote' in HTMLMediaElement.prototype;
 function syncCast() {
-  $$('.b-cast').forEach(b => { b.hidden = !canCast(); b.classList.toggle('on', !!castEl); b.setAttribute('aria-label', castEl ? 'Casting. Tap to stop or change speaker' : 'Cast to a speaker or TV'); });
+  $$('.b-cast').forEach(b => { b.hidden = false; b.classList.toggle('on', !!castEl); b.setAttribute('aria-label', castEl ? 'Casting. Tap to stop or change speaker' : 'Cast to a speaker or TV'); });
 }
 for (const el of ELS) if (el.remote) {
   el.remote.addEventListener('connect', () => { castEl = el; syncCast(); toast('Casting to your speaker'); });
@@ -1928,6 +1933,45 @@ for (const el of ELS) if (el.remote) {
 function castOwnSongTip() {
   return ask({ title: 'Your own songs can’t be cast', text: 'Casting sends a web address to the speaker, and songs stored on your phone don’t have one. Radio, podcasts and free music can be cast. To hear your own music on another speaker: connect a Bluetooth speaker in your phone’s settings, or use Screen Cast in your phone’s quick settings to mirror Seylumi to a Chromecast or Google Nest.', ok: 'OK' });
 }
+// ---- play somewhere else: cast, Bluetooth, screen mirroring, and (on computers) choosing the speaker ----
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const canPickSpeaker = () => !isAndroid() && !isIOS() && typeof HTMLMediaElement.prototype.setSinkId === 'function' && !!navigator.mediaDevices?.enumerateDevices;
+function outputMenu(ev) {
+  openMenu([
+    canCast() && { label: castEl ? 'Casting: stop or change speaker' : 'Cast to a speaker or TV (radio, podcasts, free music)', icon: 'cast', fn: () => castNow() },
+    { label: 'Bluetooth speaker or headphones (your own songs too)', icon: 'bt', fn: () => bluetoothHelp() },
+    canPickSpeaker() && { label: 'Choose speaker on this computer', icon: 'speaker', fn: () => chooseSpeaker() },
+    { label: isIOS() ? 'AirPlay or screen mirroring' : isAndroid() ? 'Mirror with Screen Cast (your own songs too)' : 'Cast this tab (your own songs too)', icon: 'mirror', fn: () => mirrorHelp() },
+  ], ev, 'Play on another speaker');
+}
+function bluetoothHelp() {
+  if (isAndroid()) {
+    // Ask Android to open its Bluetooth settings. Some phones don't allow apps to do this; the steps below cover that.
+    try { const a = document.createElement('a'); a.href = 'intent:#Intent;action=android.settings.BLUETOOTH_SETTINGS;end'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); } catch {}
+    return ask({ title: 'Play on a Bluetooth speaker', text: 'If your Bluetooth settings didn’t open: swipe down from the top of the screen, press and hold the Bluetooth icon, and tap your speaker or headphones. When it says Connected, come back to Seylumi and press play: your songs play through it automatically. Tip: in the music controls at the top of the screen, the small speaker button lets you switch where the sound plays.', ok: 'OK' });
+  }
+  if (isIOS()) return ask({ title: 'Play on a Bluetooth speaker', text: 'Open Settings, then Bluetooth, and tap your speaker or headphones. When it says Connected, come back to Seylumi and press play. You can also switch speakers from Control Centre: press and hold the music controls and tap the AirPlay icon.', ok: 'OK' });
+  return ask({ title: 'Play on a Bluetooth speaker', text: 'Connect your speaker or headphones in your computer’s Bluetooth settings (Windows: Settings, then Bluetooth & devices). Then Seylumi plays through them.' + (canPickSpeaker() ? ' If the sound stays on the computer, use Choose speaker on this computer.' : ''), ok: 'OK' });
+}
+function mirrorHelp() {
+  if (isAndroid()) return ask({ title: 'Mirror with Screen Cast', text: 'Swipe down twice from the top of the screen and tap Screen Cast (on Samsung phones it’s called Smart View). Pick your Chromecast, Google Nest or TV. Everything on your phone, including your own songs in Seylumi, then plays there.', ok: 'OK' });
+  if (isIOS()) return ask({ title: 'AirPlay or screen mirroring', text: 'Open Control Centre and tap Screen Mirroring, or press and hold the music controls and tap the AirPlay icon, then choose your Apple TV or AirPlay speaker.', ok: 'OK' });
+  return ask({ title: 'Cast this tab', text: 'In Chrome or Edge, open the ⋮ menu, choose Cast, and pick your Chromecast or Google Nest. Choose Cast tab as the source. Everything Seylumi plays, including your own songs, then plays there.', ok: 'OK' });
+}
+// computers: send Seylumi's sound to a chosen speaker (for example Bluetooth headphones), and remember it
+async function applySpeaker(id) { for (const el of ELS) { try { await el.setSinkId(id || ''); } catch (e) { console.warn('speaker', e); throw e; } } }
+async function chooseSpeaker() {
+  try {
+    if (navigator.mediaDevices.selectAudioOutput) { const d = await navigator.mediaDevices.selectAudioOutput(); await applySpeaker(d.deviceId); localStorage.setItem('cadence-speaker', d.deviceId); return toast(`Playing on ${d.label || 'the chosen speaker'}`); }
+    let outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
+    if (!outs.length) return ask({ title: 'Choose speaker on this computer', text: 'No speakers were found. Choose the speaker in your computer’s sound settings instead (Windows: the speaker icon by the clock).', ok: 'OK' });
+    if (outs.every(d => !d.label)) return ask({ title: 'Choose speaker on this computer', text: 'This browser only shows the computer’s speakers to an app after microphone access is allowed, which Seylumi doesn’t ask for. Choose the speaker in your computer’s sound settings instead (Windows: the speaker icon by the clock).', ok: 'OK' });
+    const cur = (() => { try { return localStorage.getItem('cadence-speaker') || 'default'; } catch { return 'default'; } })();
+    openMenu(outs.map(d => ({ label: (d.label || 'Speaker') + (d.deviceId === cur ? '  ✓' : ''), icon: 'speaker', fn: async () => { try { await applySpeaker(d.deviceId); localStorage.setItem('cadence-speaker', d.deviceId); toast(`Playing on ${d.label || 'the chosen speaker'}`); } catch { toast('That speaker couldn’t be used'); } } })), null, 'Choose speaker');
+  } catch (e) { if (e?.name !== 'NotAllowedError' && e?.name !== 'AbortError') toast('Choosing a speaker isn’t available here'); }
+}
+if (canPickSpeaker()) { try { const id = localStorage.getItem('cadence-speaker'); if (id && id !== 'default') applySpeaker(id).catch(() => { localStorage.removeItem('cadence-speaker'); }); } catch {} }
 async function castNow() {
   const t = current();
   if (!t) return toast('Play something first');
@@ -4005,7 +4049,7 @@ const A = {
   'new-smart': newSmart, 'dedupe': removeDuplicates,
   'whats-new': showWhatsNew,
   'share-app': shareApp,
-  'cast': () => castNow(),
+  'cast': (el, e) => outputMenu(e),
   'copy-report': async () => { const r = await problemReport(); try { await navigator.clipboard.writeText(r); toast('Problem report copied: paste it to the developer'); } catch { ask({ title: 'Problem report', text: 'Select all of this, copy it and send it to the developer.', input: r, ok: 'Done' }); } },
   'clear-report': () => { try { localStorage.removeItem(DIAG_KEY); } catch {} toast('Problem log cleared'); },
   'st-played': async () => removeDownloads((await storageInfo()).played, 'Only episodes marked as played are removed.'),

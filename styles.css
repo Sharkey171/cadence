@@ -55,6 +55,7 @@ a.active { color: var(--text) !important; background: var(--raised); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.danger { color: #ff8080; }
+.btn.primary.danger { background: #e5484d; color: #fff; }
 .btn svg { width: 18px; height: 18px; }
 .icon-btn { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--muted); flex: none; }
 .icon-btn:hover { color: var(--text); background: var(--hover); }
@@ -198,6 +199,10 @@ dialog label input { margin: 4px 0 12px; color: var(--text); font-size: 15px; }
 #lyr { width: min(94vw, 520px); }
 #lyr pre { font: inherit; white-space: pre-wrap; margin: 10px 0 16px; max-height: 60vh; overflow-y: auto; line-height: 1.7; user-select: text; -webkit-user-select: text; }
 .dlg-btns { display: flex; flex-direction: row-reverse; gap: 8px; }
+dialog .dlg-name { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+dialog label.dlg-check { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--text); margin: 0 0 16px; cursor: pointer; }
+dialog label.dlg-check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
+dialog label.dlg-check[hidden], dialog .dlg-name[hidden] { display: none; }
 #toast { position: fixed; left: 50%; bottom: 110px; transform: translate(-50%, 20px); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-weight: 600; opacity: 0; pointer-events: none; transition: .2s; z-index: 60; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 body.dragging::after { content: "Drop music to add it"; position: fixed; inset: 12px; border: 2px dashed var(--accent); border-radius: 16px; background: #0e0e12d9; display: grid; place-items: center; font-size: 22px; font-weight: 700; z-index: 70; pointer-events: none; }

@@ -138,7 +138,7 @@ const S = {
   queue: [], qIndex: -1, baseQueue: null, shuffle: false, repeat: 'off',
   loadedId: null, resumeAt: 0, sort: 'title', q: '',
   remote: new Map(), pods: [], stations: [], dl: {}, epos: {}, played: {}, upnext: [], podQ: '', podGenre: '', radQ: '', ia: [], iaQ: '', iaSet: 'live',
-  hide: { folders: [], minSecs: 0 }, shownList: [],
+  hide: { folders: [], minSecs: 0 }, removed: new Set(), shownList: [],
   radCC: null, radTag: '', yt: { key: '', clientId: '' }, ytSaved: [], ytQ: '', ytList: [], ytIdx: -1, volume: 1, hist: [], saved: {}, sel: new Set(), theme: { mode: 'dark', accent: '#ff7a59' }, statP: 30,
   fx: { eq: false, preset: 'Flat', bands: [0, 0, 0, 0, 0], xfade: 0, gapless: matchMedia('(hover: hover)').matches, level: false, rate: 1, skipSilence: false, viz: 'bars', smartShuffle: true },
 };
@@ -148,7 +148,7 @@ const has = id => S.tracks.has(id) || S.remote.has(id);
 const rowsOf = id => $$('.row').filter(r => r.dataset.id === id);
 // Each theme sets the whole palette; the accent can still be changed on top of it.
 // ---- version and links (bump APP_VERSION together with VERSION in sw.js and ?v= in index.html) ----
-const APP_VERSION = 72;
+const APP_VERSION = 73;
 // Opened as the Google Play app? Google's rules don't allow tips to the developer outside Play billing, so the
 // donate button is left out there. The Play app reports itself through the referrer on its first page load.
 // Hidden testing menu: tap the version number in Settings five times.
@@ -163,6 +163,7 @@ const LINKS = {
   donate: 'https://www.paypal.me/sharkeypaul9',      // PayPal.me link for "Support the app" (button hidden when empty)
 };
 const RELEASES = [
+  { v: 73, date: '2026-12-20', notes: ['Deleting a song from a linked folder now keeps it out when the folder is rescanned, and you can tick “Also delete from my phone” to remove the file itself'] },
   { v: 72, date: '2026-11-29', notes: ['The cast button now offers every way to play on another speaker: cast, Bluetooth (with your own songs), screen mirroring, and choosing the speaker on a computer'] },
   { v: 71, date: '2026-11-27', notes: ['Cast radio, podcasts and free music to a Chromecast or Google Nest speaker (the cast button by the player)'] },
   { v: 70, date: '2026-11-19', notes: ['Copy problem report (Settings → About): if something goes wrong, send it to the developer to help fix it. It never includes song names'] },
@@ -266,6 +267,7 @@ const TR_PATTERNS = [
   [/^(\d+) tracks? · ([\d.]+ [KMG]B)$/, m => P('sttrsz', { n: m[1], x: m[2] })],
   [/^(\d+) downloaded episodes? you’ve already heard · ([\d.]+ [KMG]B)$/, m => P('stheard', { n: m[1], x: m[2] })],
   [/^(\d+) linked songs? plays? from your own folders and uses? no space in Seylumi\.$/, m => P('stlinked', { n: m[1] })],
+  [/^Delete (\d+) songs from your library\?$/, m => P('delq', { n: m[1] })],
   [/^Removed (\d+) downloads?$/, m => P('strm', { n: m[1] })],
   [/^Remove (\d+) downloads?\?$/, m => P('strmq', { n: m[1] })],
   [/^Playing on (.+)$/, m => P('pon', { x: m[1] })],
@@ -460,15 +462,18 @@ $('#menu').addEventListener('click', e => {
   const it = $('#menu')._items[+b.dataset.mi]; closeMenu(); it.fn();
 });
 
-function ask({ title, text = '', input = null, ok = 'OK', danger = false }) {
-  const d = $('#dlg'), inp = $('input', d), okBtn = $('button[value=ok]', d);
+// check: a tick box label; the answer is then { checked } instead of true. name: user content shown untranslated under the text.
+function ask({ title, text = '', input = null, ok = 'OK', danger = false, check = null, name = '' }) {
+  const d = $('#dlg'), inp = $('input', d), okBtn = $('button[value=ok]', d), ck = $('.dlg-check', d), nm = $('.dlg-name', d);
   $('h3', d).textContent = title; $('p', d).textContent = text; $('p', d).hidden = !text;
+  nm.textContent = name; nm.hidden = !name;
+  ck.hidden = !check; $('span', ck).textContent = check || ''; $('input', ck).checked = false;
   inp.hidden = input === null; inp.value = input || ''; inp.required = input !== null;
   okBtn.textContent = ok; okBtn.classList.toggle('danger', danger);
   d.returnValue = 'cancel';
   d.showModal(); if (input !== null) { inp.focus(); inp.select(); }
   return new Promise(res => d.addEventListener('close', () => {
-    res(d.returnValue === 'ok' ? (input !== null ? inp.value.trim() : true) : null);
+    res(d.returnValue === 'ok' ? (input !== null ? inp.value.trim() : check ? { checked: $('input', ck).checked } : true) : null);
   }, { once: true }));
 }
 
@@ -652,6 +657,7 @@ async function importItems(items, folder = null) {
       for (const h of files) {
         const path = prefix + h.name;
         if (knownPath.has(`${folder.id}|${path}`)) { skipped++; continue; }
+        if (S.removed.has(`${folder.id}|${path}`)) continue;   // deleted from the library by the user: not added back
         waits.push(new Promise(res => push({ handle: h, path, folderId: folder.id, resolve: res })));
       }
       for (const sd of subs) if (!await walk(sd, prefix + sd.name + '/')) return false;
@@ -1331,6 +1337,52 @@ async function deleteTracks(ids) {
   rebuild(); saveState(); syncPlayer(); route();
 }
 
+const devName = () => plat() === 'computer' ? 'computer' : 'phone';
+// Asks before songs leave the library. Linked songs are remembered so a rescan doesn't bring them back,
+// and can also be deleted from the phone or computer itself (that needs edit access to the folder).
+async function confirmDelete(ts, { title = 'Delete from library?', name = '' } = {}) {
+  const linked = ts.filter(t => t.linked && t.folderId && S.folders.some(f => f.id === t.folderId));
+  const a = await ask({ title, name,
+    text: linked.length ? 'It is removed from Seylumi and won’t be added again when your folder is rescanned.' : 'This removes Seylumi’s own copy. The original file on your device isn’t touched.',
+    check: linked.length ? `Also delete from my ${devName()}` : null, ok: 'Delete', danger: true });
+  if (!a) return false;
+  let fails = [];
+  if (a.checked) fails = await deleteFiles(linked);
+  const kept = a.checked ? fails : linked;   // a file that is gone can't be scanned again
+  if (kept.length) { for (const t of kept) if (t.path) S.removed.add(`${t.folderId}|${t.path}`); await idb.put('kv', [...S.removed], 'removed'); }
+  await deleteTracks(ts.map(t => t.id));
+  if (a.checked && fails.length < linked.length) toast(`Deleted from your ${devName()}`);
+  if (fails.length) ask({ title: 'Not deleted from your device', name: fails.slice(0, 8).map(t => t.path || t.fileName).join(' · ') + (fails.length > 8 ? ` +${fails.length - 8}` : ''),
+    text: fails.length === 1 ? 'Seylumi wasn’t allowed to delete this file. It is removed from Seylumi and won’t be added again. You can delete it with your Files app or file manager.'
+      : 'Seylumi wasn’t allowed to delete these files. They are removed from Seylumi and won’t be added again. You can delete them with your Files app or file manager.', ok: 'OK' });
+  return true;
+}
+// Deletes linked songs' files from the folder they came from. Returns the songs whose file is still there.
+async function deleteFiles(ts) {
+  const fails = [];
+  for (const f of S.folders) {
+    const mine = ts.filter(t => t.folderId === f.id); if (!mine.length) continue;
+    let perm = 'denied';
+    try { perm = await f.handle.queryPermission({ mode: 'readwrite' }); if (perm !== 'granted') perm = await f.handle.requestPermission({ mode: 'readwrite' }); }
+    catch (e) { diag('delete', 'permission: ' + (e.name || e)); }
+    if (perm !== 'granted') { fails.push(...mine); continue; }
+    for (const t of mine) {
+      try {
+        if (t.path) {
+          const parts = t.path.split('/'), file = parts.pop();
+          let dir = f.handle; for (const p of parts) dir = await dir.getDirectoryHandle(p);
+          await dir.removeEntry(file);
+        } else {   // linked before places in the folder were recorded: only its own handle is known
+          const h = await idb.get('files', t.id);
+          if (!h?.remove) throw new Error('no path');
+          await h.remove();
+        }
+      } catch (e) { if (e?.name !== 'NotFoundError') { fails.push(t); diag('delete', (e?.name || '') + ' ' + (e?.message || e)); } }
+    }
+  }
+  return fails;
+}
+
 function trackMenu(t, ev, ctx = {}) {
   if (t.url) return remoteMenu(t, ev, ctx);
   const pl = ctx.playlistId && S.playlists.find(p => p.id === ctx.playlistId);
@@ -1363,9 +1415,7 @@ function trackMenu(t, ev, ctx = {}) {
     ctx.queueOffset && ctx.i != null && ctx.queueOffset + ctx.i < S.queue.length - 1 && { label: 'Move down', icon: 'dn', fn: () => moveQ(ctx.queueOffset + ctx.i, 1) },
     pl && { label: 'Remove from this playlist', icon: 'x', fn: async () => { pl.trackIds = pl.trackIds.filter(i => i !== t.id); await idb.put('playlists', pl); rerender(); } },
     ctx.queueOffset && ctx.i != null && { label: 'Remove from queue', icon: 'x', fn: () => { S.queue.splice(ctx.queueOffset + ctx.i, 1); saveState(); rerender(); } },
-    { label: 'Delete from library', icon: 'trash', danger: true, fn: async () => {
-      if (await ask({ title: 'Delete from library?', text: t.linked ? `“${t.title}” will be removed from Seylumi. The file in your folder is not touched.` : `“${t.title}” will be removed from this device's Seylumi library.`, ok: 'Delete', danger: true })) deleteTracks([t.id]);
-    } },
+    { label: 'Delete from library', icon: 'trash', danger: true, fn: () => confirmDelete([t], { name: `${t.title} · ${t.artist || 'Unknown artist'}` }) },
   ], ev, `${t.title} · ${t.artist || 'Unknown artist'}`);
 }
 
@@ -3346,6 +3396,8 @@ async function removeDuplicates() {
     await idb.put('tracks', keepT);
   }
   for (const p of S.playlists) { if (!p.trackIds.some(i => swap.has(i))) continue; p.trackIds = [...new Set(p.trackIds.map(i => swap.get(i) || i))]; await idb.put('playlists', p); }
+  const lk = extra.filter(t => t.folderId && t.path);   // so a rescan doesn't add the copies back
+  if (lk.length) { for (const t of lk) S.removed.add(`${t.folderId}|${t.path}`); await idb.put('kv', [...S.removed], 'removed'); }
   await deleteTracks(extra.map(t => t.id));
   toast(`Removed ${extra.length} duplicate${extra.length === 1 ? '' : 's'}`);
 }
@@ -3763,7 +3815,8 @@ const VIEWS = {
         ${LANG === 'ga' ? '<p style="margin-top:10px;font-size:13px">Is aistriúchán neamhoifigiúil é seo. Fáilte roimh cheartúcháin.</p>' : ''}</div>`,
       `<div class="settings-block"><h2>Add music</h2><p>Files you add are copied into the app so they always play offline. On a computer you can instead link a folder, which plays the files where they are without using extra space.</p>
         <div class="hero-actions"><button class="btn primary" data-act="add-files">${ic('file')}Add files</button><button class="btn" data-act="add-folder">${ic('folder')}${window.showDirectoryPicker ? 'Link a folder' : 'Add a folder'}</button></div></div>`,
-      S.folders.length ? `<div class="settings-block"><h2>Linked folders</h2>${S.folders.map(f => `<div class="folder">${ic('folder')}<b>${esc(f.name)}</b><button class="btn" data-act="rescan" data-id="${f.id}">Rescan</button><button class="btn danger" data-act="unlink" data-id="${f.id}">Remove</button></div>`).join('')}</div>` : '',
+      S.folders.length ? `<div class="settings-block"><h2>Linked folders</h2>${S.folders.map(f => `<div class="folder">${ic('folder')}<b>${esc(f.name)}</b><button class="btn" data-act="rescan" data-id="${f.id}">Rescan</button><button class="btn danger" data-act="unlink" data-id="${f.id}">Remove</button></div>`).join('')}
+        ${S.removed.size ? `<h2 style="margin-top:18px">Removed songs</h2><p class="muted">Songs you deleted from the library aren’t added again when a folder is rescanned.</p><div class="folder">${ic('trash')}<b>${S.removed.size} song${S.removed.size === 1 ? '' : 's'}</b><button class="btn" data-act="unremove">Allow back</button></div>` : ''}</div>` : '',
       `<div class="settings-block"><h2>Library</h2><p>${S.tracks.size} songs · ${S.albums.size} albums · ${S.playlists.length} playlists<br>${copied} copied into the app, ${S.tracks.size - copied} linked${usage ? '<br>' + usage : ''}</p>
         <div class="hero-actions"><a class="btn primary" href="#/tidy">${ic('spark')}Tidy my library</a><a class="btn" href="#/storage">${ic('disc')}Manage storage</a><a class="btn" href="#/duplicates">Find duplicate songs</a><button class="btn danger" data-act="wipe">${ic('trash')}Delete entire library</button></div></div>`,
       `<div class="settings-block"><h2>Hide songs</h2><p>Leave things like voice notes, ringtones and recordings out of your library, search and shuffle. Nothing is deleted, and you can show them again at any time.</p>
@@ -4177,8 +4230,8 @@ const A = {
   'sel-delete': async () => {
     const ids = [...S.sel].filter(id => S.tracks.has(id));
     if (!ids.length) return toast('Only songs in your library can be deleted');
-    if (!await ask({ title: `Delete ${ids.length} song${ids.length === 1 ? '' : 's'} from your library?`, text: 'Files in linked folders are not touched.', ok: 'Delete', danger: true })) return;
-    clearSel(); deleteTracks(ids);
+    const ts = ids.map(id => S.tracks.get(id));
+    if (await confirmDelete(ts, { title: ids.length === 1 ? 'Delete from library?' : `Delete ${ids.length} songs from your library?` })) clearSel();
   },
   'back15': () => seekBy(-15), 'fwd30': () => seekBy(30),
   'fx-toggle': el => {
@@ -4234,7 +4287,13 @@ const A = {
     const f = S.folders.find(x => x.id === el.dataset.id); if (!f) return;
     if (!await ask({ title: 'Remove linked folder?', text: `Songs from “${f.name}” will leave your Seylumi library. The files themselves are not touched.`, ok: 'Remove', danger: true })) return;
     S.folders = S.folders.filter(x => x !== f); await idb.put('kv', S.folders, 'folders');
+    for (const k of S.removed) if (k.startsWith(f.id + '|')) S.removed.delete(k);
+    await idb.put('kv', [...S.removed], 'removed');
     await deleteTracks([...S.tracks.values()].filter(t => t.folderId === f.id).map(t => t.id));
+  },
+  'unremove': async () => {
+    S.removed.clear(); await idb.put('kv', [], 'removed');
+    toast('Removed songs will come back at the next rescan'); rerender();
   },
   'wipe': async () => {
     if (!await ask({ title: 'Delete entire library?', text: 'All songs, playlists and likes will be removed from Seylumi on this device. Files in linked folders are not touched.', ok: 'Delete everything', danger: true })) return;
@@ -4308,6 +4367,7 @@ async function boot() {
   if (BK.mode === 'folder') bkDir = await idb.get('kv', 'autobkDir').catch(() => null) || null;
   S.played = await idb.get('kv', 'played') || {}; S.upnext = await idb.get('kv', 'upnext') || [];
   S.ia = await idb.get('kv', 'iaSaved') || [];
+  { const rm = await idb.get('kv', 'removed'); if (Array.isArray(rm)) S.removed = new Set(rm); }
   { const hd = await idb.get('kv', 'hide'); if (hd) S.hide = { folders: Array.isArray(hd.folders) ? hd.folders : [], minSecs: +hd.minSecs || 0 }; }
   S.podGenre = await idb.get('kv', 'podGenre') || '';
   S.podCC = await idb.get('kv', 'podCC') || null;

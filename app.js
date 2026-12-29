@@ -148,7 +148,7 @@ const has = id => S.tracks.has(id) || S.remote.has(id);
 const rowsOf = id => $$('.row').filter(r => r.dataset.id === id);
 // Each theme sets the whole palette; the accent can still be changed on top of it.
 // ---- version and links (bump APP_VERSION together with VERSION in sw.js and ?v= in index.html) ----
-const APP_VERSION = 74;
+const APP_VERSION = 75;
 // Opened as the Google Play app? Google's rules don't allow tips to the developer outside Play billing, so the
 // donate button is left out there. The Play app reports itself through the referrer on its first page load.
 // Hidden testing menu: tap the version number in Settings five times.
@@ -163,6 +163,7 @@ const LINKS = {
   donate: 'https://www.paypal.me/sharkeypaul9',      // PayPal.me link for "Support the app" (button hidden when empty)
 };
 const RELEASES = [
+  { v: 75, date: '2026-12-29', notes: ['Karaoke keeps better time: Seylumi now compares the copies of a song’s lyrics and uses the timing most of them agree on', 'Karaoke Sync is rebuilt: the words hold still while you find the line, tapping never jumps your song, and one slightly early or late tap can’t make the words race ahead'] },
   { v: 74, date: '2026-12-29', notes: ['A new look: Studio, in deep blue and coral, with a sound-wave progress bar and Up next on the Now Playing screen. The old look is still in Settings, called Midnight', 'Karaoke mode is here for everyone: open Now Playing and tap Karaoke mode'] },
   { v: 73, date: '2026-12-20', notes: ['Deleting a song from a linked folder now keeps it out when the folder is rescanned, and you can tick “Also delete from my phone” to remove the file itself'] },
   { v: 72, date: '2026-11-29', notes: ['The cast button now offers every way to play on another speaker: cast, Bluetooth (with your own songs), screen mirroring, and choosing the speaker on a computer'] },
@@ -248,8 +249,6 @@ const TR_PATTERNS = [
   [/^(\d+) of (\d+) right · Best: (\d+)$/, m => P('gres', { a: m[1], b: m[2], c: m[3] })],
   [/^(\d+) songs · (\d+) min · about (\d+) MB$/, m => P('pksize', { a: m[1], b: m[2], c: m[3] })],
   [/^Getting “(.+)”: song (\d+) of (\d+)…$/, m => P('pkget', { x: I18N.d[m[1]] || m[1], a: m[2], b: m[3] })],
-  [/^Lyrics moved later by ([\d.]+) s$/, m => P('kofsl', { x: m[1] })],
-  [/^Lyrics moved earlier by ([\d.]+) s$/, m => P('kofse', { x: m[1] })],
   [/^Your song is (\d+:\d\d) long$/, m => P('songlen', { x: m[1] })],
   [/^Apply (\d+) fix(?:es)?$/, m => P('tapply', { n: m[1] })],
   [/^Tidied (\d+) songs?\.?$/, m => P('tdone', { n: m[1] })],
@@ -1487,12 +1486,31 @@ async function findLyricsOnline(t) {
   c.sort((x, y) => off(x) - off(y));
   // Timed lyrics only line up when they were made for a recording of the same length; if the length
   // isn't known, no timed lyrics are used rather than possibly the wrong version's.
-  const timed = c.find(x => x.syncedLyrics && off(x) < 4);
+  const timed = agreedTiming(c.filter(x => x.syncedLyrics && off(x) < 4));
   const best = timed || c[0];
-  return { plain: best.plainLyrics || best.syncedLyrics.replace(/^\[[^\]]*\]\s?/gm, ''), synced: timed ? timed.syncedLyrics : '', dur: timed ? timed.duration : null };
+  return { plain: best.plainLyrics || best.syncedLyrics.replace(/^\[[^\]]*\]\s?/gm, ''), synced: timed ? timed.syncedLyrics : '', dur: timed ? timed.duration : null, v: 2 };
 }
-const lrcOffset = text => { const m = /\[offset:\s*([+-]?\d+)\]/i.exec(String(text || '')); return m ? +m[1] / 1000 : 0; };
-const parseLrc = text => String(text || '').split('\n').map(l => { const m = /^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/.exec(l.trim()); return m ? { t: +m[1] * 60 + +m[2], text: m[3] } : null; }).filter(Boolean);
+// The library often holds many copies of a song, and a few are timed badly. Pick the copy whose first and
+// middle lines agree with the most others; the list comes in order of closest length, which settles ties.
+function agreedTiming(list) {
+  const marks = list.map(x => { const L = parseLrc(x.syncedLyrics).filter(l => l.text); return L.length > 3 ? [L[0].t, L[L.length >> 1].t] : null; });
+  let best = null, most = -1;
+  list.forEach((x, i) => {
+    const a = marks[i]; if (!a) return;
+    const n = marks.filter(b => b && Math.abs(a[0] - b[0]) < 1 && Math.abs(a[1] - b[1]) < 1.5).length;
+    if (n > most) { most = n; best = x; }
+  });
+  return best;
+}
+// One line of text can carry several times ("[00:10.00][01:20.00]Chorus"); an [offset:] tag moves every line.
+function parseLrc(text) {
+  const src = String(text || ''), m = /\[offset:\s*([+-]?\d+)\]/i.exec(src), o = m ? +m[1] / 1000 : 0, out = [];
+  for (const raw of src.split('\n')) {
+    const h = /^((?:\[\d+:\d+(?:[.:]\d+)?\]\s*)+)(.*)$/.exec(raw.trim()); if (!h) continue;
+    for (const k of h[1].matchAll(/\[(\d+):(\d+)(?:[.:](\d+))?\]/g)) out.push({ t: Math.max(0, +k[1] * 60 + +k[2] + (k[3] ? +('0.' + k[3]) : 0) - o), text: h[2].trim() });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
 
 async function artistBio(name) {
   const key = 'bio:' + norm(name);
@@ -1574,8 +1592,9 @@ async function loadLyrics(t) {
     const c = await idb.get('kv', 'lyr:' + t.id).catch(() => null);
     // saved timed lyrics are only trusted if they were matched to a recording of this length (older saves weren't checked)
     const D = songLength(t), stale = c && c.synced && !c.pick && (c.dur == null || (D && Math.abs(c.dur - D) > 4));
-    if (stale && typeof c === 'object') cached = c;
-    if (c && !(stale && navigator.onLine && S.online !== false)) { lyrDur = c.dur || null; plain = typeof c === 'string' ? c : c.plain || ''; lines = stale ? [] : parseLrc(c.synced); const o = lrcOffset(c.synced); if (o) lines.forEach(l => { l.t -= o; }); from = saved; }
+    const recheck = stale || (c && c.synced && !c.pick && !(c.v >= 2));   // saved before copies were compared: match it again
+    if (recheck && typeof c === 'object') cached = c;
+    if (c && !(recheck && navigator.onLine && S.online !== false)) { lyrDur = c.dur || null; plain = typeof c === 'string' ? c : c.plain || ''; lines = stale ? [] : parseLrc(c.synced); from = saved; }
   }
   let note = 'No lyrics found for this song. If the title or artist looks wrong, fix it with Edit info and the search runs again.';
   if (!plain) {
@@ -1588,7 +1607,7 @@ async function loadLyrics(t) {
   }
   if (!plain && cached) {   // couldn't recheck an older saved match: use it (timed only if its length wasn't known to be wrong)
     plain = cached.plain || ''; from = saved;
-    const D = songLength(t); lines = cached.dur != null && D && Math.abs(cached.dur - D) > 4 ? [] : parseLrc(cached.synced);
+    lyrDur = cached.dur || null; const D = songLength(t); lines = cached.dur != null && D && Math.abs(cached.dur - D) > 4 ? [] : parseLrc(cached.synced);
   }
   return { plain, lines: lines.length > 3 ? lines : [], from, note, dur: lyrDur };
 }
@@ -1637,7 +1656,7 @@ async function openKara() {
 async function loadKara(t) {
   const el = $('#kara'), box = $('.k-lines', el);
   const ko = await idb.get('kv', 'kofs:' + t.id).catch(() => null), kv = typeof ko === 'number' ? { b: ko } : ko || {};
-  kara = { id: t.id, lines: [], at: -2, plain: false, ofs: +kv.b || 0, scale: +kv.a || 1, anchor: kv.aL != null ? { L: kv.aL, s: kv.aS } : null, sync: false };
+  kara = { id: t.id, lines: [], at: -2, plain: false, ofs: Math.abs((+kv.a || 1) - 1) > 0.001 ? 0 : +kv.b || 0, pins: Array.isArray(kv.pins) ? kv.pins : [], sync: false, hold: false };   // stretched timings from before v75 are dropped
   karaSyncUI();
   $('.k-title', el).textContent = `${t.title} · ${t.artist || 'Unknown artist'}`; $('.k-src', el).textContent = '';
   const u = S.artUrls.get(t.artId); $('.k-bg', el).style.backgroundImage = u ? `url('${u}')` : 'none';
@@ -1658,7 +1677,7 @@ function karaFrame() {
   if (!kara) return;
   karaRaf = requestAnimationFrame(karaFrame);
   if (S.loadedId !== kara.id) { const t = current(); if (t && t.id !== kara.id) loadKara(t); return; }
-  const box = $('#kara .k-lines'), now = (audio.currentTime + 0.1 - (kara.ofs || 0)) / (kara.scale || 1);
+  const box = $('#kara .k-lines'), now = karaLyricTime(audio.currentTime);
   if (kara.plain) {
     const d = audio.duration, pre = box.querySelector('pre');
     if (isFinite(d) && d > 0 && pre && !karaTouch) { const prog = Math.max(0, Math.min(1, (now / d - 0.1) / 0.8)); box.scrollTop = Math.max(0, pre.offsetTop + prog * pre.offsetHeight - box.clientHeight * 0.4); }
@@ -1671,7 +1690,7 @@ function karaFrame() {
     const ps = box.querySelectorAll('p');
     ps.forEach((p, k) => { p.classList.toggle('now', k === i); p.classList.toggle('past', k < i); p.style.removeProperty('--k'); });
     const cur = ps[Math.max(0, i)];
-    if (cur && !karaTouch) box.scrollTo({ top: cur.offsetTop - box.clientHeight * 0.38, behavior: 'smooth' });
+    if (cur && !karaTouch && !kara.hold) box.scrollTo({ top: cur.offsetTop - box.clientHeight * 0.38, behavior: 'smooth' });
   }
   if (i >= 0) {
     // fill the line at singing pace: across the time to the next line, but not slower than the words need
@@ -1681,32 +1700,45 @@ function karaFrame() {
     box.querySelector('p.now')?.style.setProperty('--k', (k * 100).toFixed(1) + '%');
   }
 }
+// Pins say "this line is sung at this moment". Between two pins the timing is shared out evenly; before the
+// first and after the last it runs at normal speed, so a slightly early or late tap can never run away.
+function karaLyricTime(s) {
+  const P = kara.pins; if (!P.length) return s - kara.ofs;
+  if (s <= P[0].s) return s - P[0].s + P[0].L;
+  const z = P[P.length - 1]; if (s >= z.s) return s - z.s + z.L;
+  const i = P.findIndex(p => p.s > s), a = P[i - 1], b = P[i];
+  return a.L + (s - a.s) / (b.s - a.s) * (b.L - a.L);
+}
+function karaSongTime(l) {
+  const P = kara.pins; if (!P.length) return l + kara.ofs;
+  if (l <= P[0].L) return l - P[0].L + P[0].s;
+  const z = P[P.length - 1]; if (l >= z.L) return l - z.L + z.s;
+  const i = P.findIndex(p => p.L > l), a = P[i - 1], b = P[i];
+  return a.s + (l - a.L) / (b.L - a.L) * (b.s - a.s);
+}
 function saveKaraTiming() {
   if (!kara) return; kara.at = -2;
-  idb.put('kv', { b: kara.ofs, a: kara.scale, aL: kara.anchor?.L ?? null, aS: kara.anchor?.s ?? null }, 'kofs:' + kara.id).catch(() => {}); karaSyncUI();
+  idb.put('kv', { b: kara.ofs, pins: kara.pins }, 'kofs:' + kara.id).catch(() => {}); karaSyncUI();
 }
-function setKaraOfs(v) { if (!kara) return; kara.ofs = Math.round(v * 100) / 100; saveKaraTiming(); }
-// A tap during Sync: "this line is being sung now". The first tap lines the lyrics up; a tap on a line well
-// after it measures how much faster or slower the lyrics run, and stretches them to fit the recording.
+function nudgeKara(d) {
+  if (!kara?.lines.length) return;
+  if (kara.pins.length) kara.pins.forEach(p => { p.s = Math.round((p.s + d) * 100) / 100; }); else kara.ofs = Math.round((kara.ofs + d) * 100) / 100;
+  saveKaraTiming(); toast(d > 0 ? 'Words moved half a second later' : 'Words moved half a second earlier');
+}
 function karaSyncTap(line) {
-  const s = audio.currentTime, A = kara.anchor;
-  if (A && Math.abs(line.t - A.L) >= 8) {
-    const a = (s - A.s) / (line.t - A.L);
-    if (a < 0.75 || a > 1.33) { toast('That doesn’t match the first line you tapped. Try again, or Reset.'); return; }
-    kara.scale = Math.round(a * 10000) / 10000; kara.ofs = Math.round((A.s - kara.scale * A.L) * 100) / 100;
-    saveKaraTiming(); toast('Lyrics stretched to fit your song');
-  } else {
-    kara.scale = 1; kara.anchor = { L: line.t, s }; kara.ofs = Math.round((s - line.t) * 100) / 100;
-    saveKaraTiming(); toast('Lined up. If they drift later, tap Sync again on a later line.');
-  }
+  const s = audio.currentTime;
+  // the newest tap wins: older ones that are close by, or that can't be true as well, are dropped
+  kara.pins = kara.pins.filter(p => { const dl = line.t - p.L, ds = s - p.s; return Math.abs(dl) >= 6 && ds / dl > 0.5 && ds / dl < 3; });
+  kara.pins.push({ L: line.t, s: Math.round(s * 100) / 100 }); kara.pins.sort((a, b) => a.L - b.L);
+  kara.ofs = 0; kara.hold = false; clearTimeout(karaTouch); karaTouch = 0;
+  saveKaraTiming(); toast('Lined up. If the words drift later, tap the right line again.');
 }
 function karaSyncUI() {
   const el = $('#kara'), bar = $('.k-sync', el); if (!bar) return;
-  const on = !!kara?.sync, o = kara?.ofs || 0, stretched = kara && Math.abs((kara.scale || 1) - 1) > 0.001;
-  bar.hidden = !on && !o && !stretched; el.classList.toggle('syncing', on);
-  $('.k-sync-text', bar).textContent = on ? L(kara.anchor ? 'Tap the line being sung now (a later line fixes drift)' : 'Tap the line being sung right now')
-    : stretched ? L('Lyrics timing stretched to fit your song') : o > 0 ? L(`Lyrics moved later by ${o.toFixed(1)} s`) : L(`Lyrics moved earlier by ${(-o).toFixed(1)} s`);
-  $('[data-act=kara-sync]', el)?.classList.toggle('on', on);
+  const on = !!kara?.sync;
+  bar.hidden = !on; el.classList.toggle('syncing', on);
+  $('.k-sync-text', bar).textContent = L('Tap each line as it starts being sung. Your song won’t jump.');
+  const b = $('[data-act=kara-sync]', el); if (b) { b.classList.toggle('on', on); b.textContent = L(on ? 'Done' : 'Sync'); }
 }
 // Every timed version the library has for this song, to choose from when the automatic match is wrong.
 async function lyricVersions(t) {
@@ -1724,7 +1756,7 @@ async function chooseLyricVersion(ev) {
   openMenu(vs.map(x => ({ label: `${x.albumName || x.trackName} · ${mmss(x.duration || 0)}${cur && Math.abs((x.duration || 0) - cur) < 0.6 ? '  ✓' : ''}`, icon: 'text', fn: async () => {
     const r = { plain: x.plainLyrics || x.syncedLyrics.replace(/^\[[^\]]*\]\s?/gm, ''), synced: x.syncedLyrics, dur: x.duration, pick: true };
     await idb.put('kv', r, 'lyr:' + t.id).catch(() => {});
-    if (kara) { kara.ofs = 0; kara.scale = 1; kara.anchor = null; idb.put('kv', {}, 'kofs:' + t.id).catch(() => {}); }
+    if (kara) { kara.ofs = 0; kara.pins = []; idb.put('kv', {}, 'kofs:' + t.id).catch(() => {}); }
     toast('Lyrics version changed'); loadKara(t);
   } })), ev, D ? `Your song is ${mmss(D)} long` : 'Lyrics versions');
 }
@@ -1735,12 +1767,12 @@ function closeKara() {
   try { karaLock?.release(); } catch {} karaLock = null;
   overlayClosed();
 }
-$('#kara .k-lines').addEventListener('touchstart', () => { clearTimeout(karaTouch); karaTouch = setTimeout(() => { karaTouch = 0; if (kara) kara.at = -2; }, 4000); }, { passive: true });
+$('#kara .k-lines').addEventListener('touchstart', () => { clearTimeout(karaTouch); karaTouch = setTimeout(() => { karaTouch = 0; if (kara) kara.at = -2; }, 4000); if (kara?.sync) kara.hold = true; }, { passive: true });
 $('#kara .k-lines').addEventListener('click', e => {
   const p = e.target.closest('p[data-i]'); if (!p || !kara?.lines.length || S.loadedId !== kara.id) return;
   const line = kara.lines[+p.dataset.i];
-  if (kara.sync) { kara.sync = false; karaSyncTap(line); karaSyncUI(); }
-  else { audio.currentTime = (kara.scale || 1) * line.t + (kara.ofs || 0); kara.at = -2; }
+  if (kara.sync) karaSyncTap(line);
+  else { audio.currentTime = Math.max(0, karaSongTime(line.t)) + 0.02; kara.at = -2; }
 });
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && kara && !karaLock) { try { karaLock = await navigator.wakeLock?.request('screen'); } catch {} } else if (document.hidden) karaLock = null; });
 
@@ -4157,9 +4189,9 @@ const A = {
   'kara-open': () => openKara(),
   'np-up': el => { const i = S.queue.indexOf(el.dataset.id, S.qIndex + 1); if (i < 0) return; S.qIndex = i; loadCurrent(true); },
   'kara-version': (el, e) => chooseLyricVersion(e),
-  'kara-sync': () => { if (!kara?.lines.length) return toast('Syncing needs timed lyrics'); kara.sync = !kara.sync; karaSyncUI(); },
-  'kara-nudge': el => { if (kara?.lines.length) setKaraOfs((kara.ofs || 0) + (+el.dataset.d)); },
-  'kara-reset': () => { if (kara) { kara.ofs = 0; kara.scale = 1; kara.anchor = null; kara.sync = false; saveKaraTiming(); } },
+  'kara-sync': () => { if (!kara?.lines.length) return toast('Syncing needs timed lyrics'); kara.sync = !kara.sync; kara.hold = kara.sync; kara.at = -2; karaSyncUI(); },   // the list holds still until a line is tapped
+  'kara-nudge': el => nudgeKara(+el.dataset.d),
+  'kara-reset': () => { if (kara) { kara.ofs = 0; kara.pins = []; saveKaraTiming(); toast('Back to the original timing'); } },
   'kara-close': () => closeKara(),
   'kara-size': el => { const v = Math.max(0.7, Math.min(1.7, Math.round((karaScale() + (+el.dataset.d) * 0.15) * 100) / 100)); try { localStorage.setItem('cadence-kara-size', v); } catch {} $('#kara').style.setProperty('--ks', v); if (kara) kara.at = -2; },
   'np-share-card': () => openSongCard(),

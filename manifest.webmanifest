@@ -48,21 +48,28 @@
       "label": "Now playing"
     },
     {
-      "src": "store/3-daily-mix.png",
+      "src": "store/3-karaoke.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Karaoke mode"
+    },
+    {
+      "src": "store/4-daily-mix.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "A Daily Mix made from your music"
     },
     {
-      "src": "store/4-albums.png",
+      "src": "store/5-library.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Your albums"
+      "label": "Your library"
     },
     {
-      "src": "store/5-year-in-music.png",
+      "src": "store/6-year-in-music.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",

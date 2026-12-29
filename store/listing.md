@@ -36,6 +36,7 @@ SOUND
 
 LYRICS AND COVERS
 • Lyrics that follow along with the song
+• Karaoke mode: big words that light up as the song plays
 • Missing album covers and lyrics found for you and kept for offline use
 • Short artist biographies
 
@@ -63,7 +64,8 @@ Seylumi plays music files you already have. It does not download or provide copy
 
 - **App icon (512 × 512):** `../icons/icon-512.png`
 - **Feature graphic (1024 × 500):** `feature-graphic.png`
-- **Phone screenshots (1080 × 1920), upload in this order:** `1-home.png`, `2-now-playing.png`, `3-daily-mix.png`, `4-albums.png`, `5-year-in-music.png`, `6-radio.png`, `7-playlists.png`, `8-equalizer.png`
+- **Phone screenshots (1080 × 1920), upload in this order:** `1-home.png`, `2-now-playing.png`, `3-karaoke.png`, `4-daily-mix.png`, `5-library.png`, `6-year-in-music.png`, `7-radio.png`, `8-equalizer.png`
+- To retake them all: `node tools/store-shots.js` (made-up artists, covers, lyrics and stations)
 
 ## Answers for the Play Console questionnaires
 

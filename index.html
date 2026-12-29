@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Seylumi</title>
-<meta name="theme-color" content="#0e0e12">
+<meta name="theme-color" content="#0f1626">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -21,7 +21,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=73">
+<link rel="stylesheet" href="styles.css?v=74">
 </head>
 <body>
 <div id="launch" hidden aria-hidden="true">
@@ -177,12 +177,13 @@
     <span>Now playing</span>
     <span class="np-hbtns"><button class="icon-btn b-cast" data-act="cast" data-ic="cast" aria-label="Play on another speaker" hidden></button><button class="icon-btn" id="np-share" data-act="np-share-card" data-ic="share" aria-label="Share this song as a picture" hidden></button><button class="icon-btn" data-act="np-menu" data-ic="dots" aria-label="More options and sleep timer"></button></span>
   </header>
-  <div id="np-art" class="art"></div>
+  <div class="np-top"><div id="np-art" class="art"></div>
   <div class="np-meta">
     <div class="np-text"><div id="np-title"></div><div id="np-artist" class="artist-link" data-act="go-artist"></div><button id="np-rating" class="np-rating" data-act="np-rate" hidden></button></div>
     <button class="icon-btn like cur-like" data-act="like-current" data-ic="heart" aria-label="Like"></button>
-  </div>
+  </div></div>
   <div class="np-seek">
+    <div class="np-wave" aria-hidden="true"></div>
     <input class="seek" type="range" min="0" max="1000" value="0" aria-label="Drag to move through the song">
     <div class="times"><span class="t-cur">0:00</span><span class="t-dur">0:00</span></div>
   </div>
@@ -195,7 +196,8 @@
     <button class="icon-btn b-skip" data-act="fwd30" aria-label="Forward 30 seconds">+30</button>
         <button class="icon-btn b-repeat" data-act="repeat" data-ic="repeat" aria-label="Repeat"></button>
   </div>
-  <div class="np-foot"><a class="btn" href="#/queue" data-act="close-np" data-ic="queue">Queue</a><button class="btn" data-act="car-on" data-ic="car" aria-label="Big buttons for driving">Car mode</button></div>
+  <div class="np-up" hidden><div class="np-up-head"><b>Up next</b><a href="#/queue" data-act="close-np">See all</a></div><div class="np-up-list"></div></div>
+  <div class="np-foot"><button class="btn" data-act="kara-open" data-ic="mic">Karaoke mode</button><button class="btn" data-act="car-on" data-ic="car" aria-label="Big buttons for driving">Car mode</button></div>
 </section>
 
 <aside id="yt" hidden>
@@ -326,7 +328,7 @@
 <input type="file" id="pl-input" multiple accept=".csv,.tsv,.m3u,.m3u8,.pls,.txt,text/csv,audio/x-mpegurl,audio/mpegurl,audio/x-scpls,text/plain" hidden>
 <input type="file" id="dir-input" webkitdirectory multiple hidden>
 <audio id="audio" preload="auto"></audio>
-<script type="module" src="app.js?v=73"></script>
+<script type="module" src="app.js?v=74"></script>
 <script data-goatcounter="https://seylumi.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <script>
 (function () {

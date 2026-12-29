@@ -139,7 +139,7 @@ const S = {
   loadedId: null, resumeAt: 0, sort: 'title', q: '',
   remote: new Map(), pods: [], stations: [], dl: {}, epos: {}, played: {}, upnext: [], podQ: '', podGenre: '', radQ: '', ia: [], iaQ: '', iaSet: 'live',
   hide: { folders: [], minSecs: 0 }, removed: new Set(), shownList: [],
-  radCC: null, radTag: '', yt: { key: '', clientId: '' }, ytSaved: [], ytQ: '', ytList: [], ytIdx: -1, volume: 1, hist: [], saved: {}, sel: new Set(), theme: { mode: 'dark', accent: '#ff7a59' }, statP: 30,
+  radCC: null, radTag: '', yt: { key: '', clientId: '' }, ytSaved: [], ytQ: '', ytList: [], ytIdx: -1, volume: 1, hist: [], saved: {}, sel: new Set(), theme: { mode: 'studio', accent: '#ff7a59' }, statP: 30,
   fx: { eq: false, preset: 'Flat', bands: [0, 0, 0, 0, 0], xfade: 0, gapless: matchMedia('(hover: hover)').matches, level: false, rate: 1, skipSilence: false, viz: 'bars', smartShuffle: true },
 };
 // A queue entry is either a library track or a remote item (podcast episode / radio station).
@@ -148,14 +148,14 @@ const has = id => S.tracks.has(id) || S.remote.has(id);
 const rowsOf = id => $$('.row').filter(r => r.dataset.id === id);
 // Each theme sets the whole palette; the accent can still be changed on top of it.
 // ---- version and links (bump APP_VERSION together with VERSION in sw.js and ?v= in index.html) ----
-const APP_VERSION = 73;
+const APP_VERSION = 74;
 // Opened as the Google Play app? Google's rules don't allow tips to the developer outside Play billing, so the
 // donate button is left out there. The Play app reports itself through the referrer on its first page load.
 // Hidden testing menu: tap the version number in Settings five times.
 const previewsOn = () => { try { return localStorage.getItem('cadence-previews') === 'on'; } catch { return false; } };
 let verTaps = 0, verTapAt = 0;
 const previewsBlock = () => previewsOn() ? `<div class="settings-block"><h2>Previews (testing)</h2><p class="muted">Features being tested before they go live. Only you can see this.</p>
-  <div class="hero-actions"><a class="btn" href="#/game">${ic('note')}Guess the Song</a><button class="btn" data-act="np-share-card">${ic('share')}Share song as picture</button><button class="btn" data-act="kara-open">${ic('mic')}Karaoke mode</button><a class="btn" href="#/game/test">${ic('note')}Guess the Song (as Plus)</a><button class="btn" data-act="previews-off">Hide previews</button></div></div>` : '';
+  <div class="hero-actions"><a class="btn" href="#/game">${ic('note')}Guess the Song</a><button class="btn" data-act="np-share-card">${ic('share')}Share song as picture</button><a class="btn" href="#/game/test">${ic('note')}Guess the Song (as Plus)</a><button class="btn" data-act="previews-off">Hide previews</button></div></div>` : '';
 const launchPref = () => { try { return localStorage.getItem('cadence-launch') === 'off' ? 'off' : 'on'; } catch { return 'on'; } };
 const IN_STORE_APP = (() => { try { if (/^android-app:\/\/io\.github\.sharkey171\.seylumi/.test(document.referrer)) sessionStorage.setItem('cadence-store', '1'); return sessionStorage.getItem('cadence-store') === '1'; } catch { return false; } })();
 const LINKS = {
@@ -163,6 +163,7 @@ const LINKS = {
   donate: 'https://www.paypal.me/sharkeypaul9',      // PayPal.me link for "Support the app" (button hidden when empty)
 };
 const RELEASES = [
+  { v: 74, date: '2026-12-29', notes: ['A new look: Studio, in deep blue and coral, with a sound-wave progress bar and Up next on the Now Playing screen. The old look is still in Settings, called Midnight', 'Karaoke mode is here for everyone: open Now Playing and tap Karaoke mode'] },
   { v: 73, date: '2026-12-20', notes: ['Deleting a song from a linked folder now keeps it out when the folder is rescanned, and you can tick “Also delete from my phone” to remove the file itself'] },
   { v: 72, date: '2026-11-29', notes: ['The cast button now offers every way to play on another speaker: cast, Bluetooth (with your own songs), screen mirroring, and choosing the speaker on a computer'] },
   { v: 71, date: '2026-11-27', notes: ['Cast radio, podcasts and free music to a Chromecast or Google Nest speaker (the cast button by the player)'] },
@@ -331,6 +332,7 @@ function showWhatsNew() {
   d.showModal(); $('pre', d).scrollTop = 0;
 }
 const THEMES = {
+  studio:   { name: 'Studio',   tone: 'dark',  bg: '#0f1626', panel: '#131c2e', raised: '#1b2438', accent: '#ff7a59' },
   dark:     { name: 'Midnight', tone: 'dark',  bg: '#0e0e12', panel: '#15151b', raised: '#1d1d25', accent: '#ff7a59' },
   oled:     { name: 'Pure black', tone: 'dark', bg: '#000000', panel: '#0b0b0b', raised: '#161616', accent: '#5b9dff' },
   ocean:    { name: 'Ocean',    tone: 'dark',  bg: '#07131f', panel: '#0c1d2e', raised: '#12283d', accent: '#4cc9f0' },
@@ -380,6 +382,8 @@ function syncTint() {
   tintFrom(url).then(c => { if (tintFor === url) document.documentElement.style.setProperty('--accent', c || S.theme.accent); });
 }
 try { const saved = JSON.parse(localStorage.getItem('cadence-theme')); if (THEMES[saved?.mode] && /^#[0-9a-f]{6}$/i.test(saved.accent)) S.theme = { auto: false, ...saved }; } catch {}
+// v74: the new Studio look replaces the old default. Anyone who had picked another theme or colour keeps it.
+try { if (!localStorage.getItem('cadence-look')) { if (S.theme.mode === 'dark' && S.theme.accent === '#ff7a59') { S.theme.mode = 'studio'; S.theme.accent = '#ff7a59'; } localStorage.setItem('cadence-look', 'studio'); } } catch {}
 applyTheme();
 let audio = $('#audio');   // the element currently in charge; see the playback section
 const view = $('#view');
@@ -1101,7 +1105,7 @@ function enqueue(ids, nextUp) {
   if (!S.queue.length) { S.queue = [...ids]; S.qIndex = 0; S.baseQueue = [...ids]; loadCurrent(false); }
   else if (nextUp) { S.queue.splice(S.qIndex + 1, 0, ...ids); dropPrepared(); }
   else S.queue.push(...ids);
-  toast(nextUp ? 'Playing next' : 'Added to queue'); saveState(); if (page() === 'queue') route();
+  toast(nextUp ? 'Playing next' : 'Added to queue'); saveState(); syncUpNext(); if (page() === 'queue') route();
 }
 
 onAudio('ended', () => {
@@ -1145,7 +1149,7 @@ function syncTime() {
   const cur = S.loadedId ? audio.currentTime : S.resumeAt;
   const dur = (S.loadedId && isFinite(audio.duration) ? audio.duration : t?.duration) || 0;
   const p = dur ? Math.min(100, cur / dur * 100) : 0;
-  if (!seeking) $$('.seek').forEach(s => { s.value = p * 10; s.style.setProperty('--p', p + '%'); });
+  if (!seeking) { $$('.seek').forEach(s => { s.value = p * 10; s.style.setProperty('--p', p + '%'); }); $('.np-wave')?.style.setProperty('--p', p + '%'); }
   $$('.t-cur').forEach(e => e.textContent = fmt(cur));
   $$('.t-dur').forEach(e => e.textContent = t?.live ? 'LIVE' : fmt(dur));
   $('#mini-progress i').style.width = p + '%'; syncMiniTime(p);
@@ -1180,7 +1184,7 @@ function logPlay(t) {
   clearTimeout(histTimer); histTimer = setTimeout(() => idb.put('kv', S.hist, 'hist').catch(() => {}), 1000);
 }
 $$('.seek').forEach(s => {
-  s.addEventListener('input', () => { seeking = true; s.style.setProperty('--p', s.value / 10 + '%'); });
+  s.addEventListener('input', () => { seeking = true; s.style.setProperty('--p', s.value / 10 + '%'); if (s.closest('.np-seek')) $('.np-wave').style.setProperty('--p', s.value / 10 + '%'); });
   s.addEventListener('change', () => {
     const t = current(); const dur = (S.loadedId && isFinite(audio.duration) ? audio.duration : t?.duration) || 0;
     const pos = s.value / 1000 * dur;
@@ -1205,6 +1209,7 @@ function syncPlayer() {
   { const r = $('#np-rating'); r.hidden = !t || !!t.url; if (t && !t.url) { r.textContent = stars(t.rating || 0); r.classList.toggle('unrated', !t.rating); r.setAttribute('aria-label', t.rating ? `Rated ${t.rating} of 5 — change rating` : 'Rate this song'); } }
   $('#car-title').textContent = t ? t.title : 'Nothing playing'; $('#car-artist').textContent = t ? (t.artist || 'Unknown artist') : '';
   setArt($('#p-art'), t); setArt($('#np-art'), t);
+  syncWave(t); syncUpNext();
   const u = t && S.artUrls.get(t.artId);
   $('#np-bg').style.backgroundImage = u ? `url('${u}')` : 'none';
   syncTint();
@@ -1221,6 +1226,28 @@ function syncPlayer() {
     }) : null;
     navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
   }
+}
+// The Now Playing progress bar is drawn as a sound wave. Its shape comes from the song's id, so each song keeps its own.
+let waveFor;
+function syncWave(t) {
+  const id = String(t?.id || ''); if (id === waveFor) return; waveFor = id;
+  let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 2147483647;
+  const rnd = () => (h = (h * 48271) % 2147483647) / 2147483647;
+  const n = 48, w = 100 / n; let bars = '';
+  if (!h) h = 7;
+  for (let i = 0; i < n; i++) {
+    const v = 0.28 + 0.72 * Math.abs(Math.sin(i * 0.45 + rnd() * 1.2)) * (0.55 + 0.45 * rnd()), bh = Math.round(v * 56);
+    bars += `<rect x='${(i * w + w * 0.18).toFixed(2)}' y='${56 - bh}' width='${(w * 0.64).toFixed(2)}' height='${bh}'/>`;
+  }
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 56' preserveAspectRatio='none'>${bars}</svg>`;
+  $('.np-wave')?.style.setProperty('--wave', `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`);
+}
+// The next three songs, under the controls in Now Playing.
+function syncUpNext() {
+  const box = $('.np-up'); if (!box) return;
+  const ids = S.queue.slice(S.qIndex + 1, S.qIndex + 4).filter(id => T(id));
+  box.hidden = !ids.length;
+  $('.np-up-list', box).innerHTML = ids.map((id, k) => { const t = T(id); return `<button class="np-up-row" data-act="np-up" data-id="${esc(id)}">${artDiv(t.artId, t.album || t.title)}<span translate="no"><b>${esc(t.title)}</b><i>${esc(t.artist || 'Unknown artist')}</i></span></button>`; }).join('');
 }
 function markPlaying() {
   const id = S.queue[S.qIndex];
@@ -1401,7 +1428,7 @@ function trackMenu(t, ev, ctx = {}) {
     ctx.np && { label: 'Equalizer and sound', icon: 'settings', fn: () => nav('#/settings') },
     { label: t.rating ? `Rating: ${stars(t.rating)}` : 'Rate this song', icon: 'star', fn: () => rateMenu(t) },
     { label: 'Lyrics', icon: 'text', fn: () => showLyrics(t) },
-    previewsOn() && current()?.id === t.id && { label: 'Karaoke mode', icon: 'mic', fn: () => openKara() },
+    current()?.id === t.id && { label: 'Karaoke mode', icon: 'mic', fn: () => openKara() },
     !S.artUrls.has(t.artId) && { label: 'Find cover online', icon: 'disc', fn: async () => {
       if (!navigator.onLine) return toast('Connect to the internet to look up covers');
       if (!(t.albumArtist || t.artist)) return toast('Add the artist name first (Edit info)');
@@ -2536,10 +2563,17 @@ function saveSongCard() {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000); toast('Picture saved');
 }
 
+// The accent, darkened until white writing on it is easy to read.
+function deepAccent(g) {
+  g.fillStyle = '#ff7a59'; g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  let c = [1, 3, 5].map(i => parseInt(g.fillStyle.slice(i, i + 2), 16));
+  const lum = v => { const [r, gg, b] = v.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gg + 0.0722 * b; };
+  while (lum(c) > 0.18) c = c.map(x => x * 0.94);
+  return `rgb(${c.map(Math.round).join(',')})`;
+}
 async function yearImage(d) {
   const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff7a59';
-  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, accent); bg.addColorStop(0.45, '#3a1530'); bg.addColorStop(1, '#0e0e12'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, deepAccent(g)); bg.addColorStop(0.45, '#1b2438'); bg.addColorStop(1, '#0f1626'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.globalAlpha = 0.12; g.fillStyle = '#fff'; for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(W * (0.15 + 0.13 * i), 260 + 90 * Math.sin(i), 60 + 25 * (i % 3), 0, 7); g.fill(); } g.globalAlpha = 1;
   const F = (w, px) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   const fit = (txt, w, px, max) => { g.font = F(w, px); let t = String(txt); while (g.measureText(t).width > max && t.length > 2) t = t.slice(0, -2) + '…'; if (t !== String(txt)) t = t.replace(/……$/, '…'); return t; };
@@ -3543,7 +3577,7 @@ const VIEWS = {
     dailyMixes().then(ms => {
       const el = $('#mfy'); if (!el || location.hash !== here) return;
       const yr = new Date().getFullYear(), m = new Date().getMonth(), hasYear = (m === 11 || m < 1 || S.hist.length) && S.hist.some(x => x.a >= new Date(m < 1 ? yr - 1 : yr, 0, 1).getTime());
-      const yearCard = hasYear ? `<a class="card" href="#/year"><div class="art mix-art" style="background:linear-gradient(135deg,var(--accent),#3a1530)">${ic('chart')}<b>${m < 1 ? yr - 1 : yr}</b></div><div class="card-title" data-tr>Your year in music</div><div class="card-sub" data-tr>Your top songs and artists</div></a>` : '';
+      const yearCard = hasYear ? `<a class="card" href="#/year"><div class="art mix-art" style="background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 55%,#1b2438),#1b2438)">${ic('chart')}<b>${m < 1 ? yr - 1 : yr}</b></div><div class="card-title" data-tr>Your year in music</div><div class="card-sub" data-tr>Your top songs and artists</div></a>` : '';
       if (!ms.length && !yearCard) return;
       el.innerHTML = `<h2>Made for you</h2><div class="grid">${ms.map((x, i) => `<a class="card" href="#/daily/${i}"><div class="art mix-art" style="background:linear-gradient(135deg,${MIX_BG[i]})">${ic('radio')}<b>${i + 1}</b></div><div class="card-title" data-tr>Daily Mix ${i + 1}</div><div class="card-sub">${esc(mixSub(x))}</div></a>`).join('')}${yearCard}</div>`;
     });
@@ -3634,7 +3668,8 @@ const VIEWS = {
   },
   library(tab = 'songs') {
     if (!S.tracks.size) return setView(emptyLib());
-    const chips = `<div class="chips">${['songs', 'albums', 'artists', 'folders', 'genres', 'decades'].map(c => `<a class="chip ${c === tab ? 'active' : ''}" href="#/library/${c}">${c[0].toUpperCase() + c.slice(1)}</a>`).join('')}
+    const stats = !S.tracks.size ? '' : `<div class="lib-stats">${[['#/library/songs', S.tracks.size, 'Songs'], ['#/library/albums', S.albums.size, 'Albums'], ['#/playlists', S.playlists.length, 'Playlists']].map(([h, n, l]) => `<a href="${h}"><b>${n.toLocaleString()}</b><span>${l}</span></a>`).join('')}</div>`;
+    const chips = stats + `<div class="chips">${['songs', 'albums', 'artists', 'folders', 'genres', 'decades'].map(c => `<a class="chip ${c === tab ? 'active' : ''}" href="#/library/${c}">${c[0].toUpperCase() + c.slice(1)}</a>`).join('')}
       ${tab === 'songs' ? `<select id="sort" aria-label="Sort songs">${[['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['recent', 'Recently added'], ['rating', 'Rating']].map(([v, l]) => `<option value="${v}" ${S.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>`;
     if (tab === 'albums') return setView('<h1>Library</h1>', chips, `<div class="grid">${[...S.albums.values()].sort((a, b) => a.name.localeCompare(b.name)).map(albumCard).join('')}</div>`);
     if (tab === 'artists') return setView('<h1>Library</h1>', chips, `<div class="grid">${[...S.artists.values()].sort((a, b) => a.name.localeCompare(b.name)).map(artistCard).join('')}</div>`);
@@ -3753,7 +3788,7 @@ const VIEWS = {
     const have = rows.filter(r => r.id), missing = rows.filter(r => !r.id);
     sharedNow = { name, rows }; viewIds = have.map(r => r.id);
     const yt = it => `https://music.youtube.com/search?q=${encodeURIComponent(`${it.t} ${it.a || ''}`.trim())}`;
-    setView(`<div class="hero"><div class="art" style="background:linear-gradient(135deg,var(--accent),#3a1530)">${ic('share')}</div><div class="hero-text"><div class="kind">${data.i ? 'Imported playlist' : 'Shared playlist'}</div><h1>${esc(name)}</h1>
+    setView(`<div class="hero"><div class="art" style="background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 55%,#1b2438),#1b2438)">${ic('share')}</div><div class="hero-text"><div class="kind">${data.i ? 'Imported playlist' : 'Shared playlist'}</div><h1>${esc(name)}</h1>
       <div class="muted">${rows.length} song${rows.length === 1 ? '' : 's'} · ${have.length} in your library${missing.length ? ` · ${missing.length} not` : ''}</div>
       ${have.length ? heroActions(`<button class="btn" data-act="save-shared">${ic('plus')}Save as playlist</button>`) : ''}</div></div>`,
       have.length ? `<h2>${missing.length ? 'In your library' : 'Songs'}</h2>` : '', have.length ? trackList(viewIds) : '',
@@ -3940,19 +3975,20 @@ function vizFrame() {
   const c = $('#np-viz'), dpr = Math.min(2, devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
   if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff7a59';
+  g.fillStyle = '#ff7a59'; g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  const accent = g.fillStyle;   // read back as #rrggbb, whatever form the accent is in
   // the cover's untilted layout box (a turning or beating cover would measure larger)
-  const art = $('#np-art'), cx = art.offsetLeft + art.offsetWidth / 2, cy = art.offsetTop + art.offsetHeight / 2, side = Math.min(art.offsetWidth, art.offsetHeight);
+  const art = $('#np-art'), row = art.parentElement, cx = row.offsetLeft + art.offsetLeft + art.offsetWidth / 2, cy = row.offsetTop + art.offsetTop + art.offsetHeight / 2, side = Math.min(art.offsetWidth, art.offsetHeight);
   const mode = S.fx.viz;
   art.style.transform = ''; art.style.boxShadow = ''; art.style.clipPath = '';
   if (mode === 'bars') {
     const n = W < 500 ? 40 : 64, { lv } = vizLevels(n), gap = 3, bw = (W - gap * (n - 1)) / n, base = H * 0.98;
     const grad = g.createLinearGradient(0, base - H * 0.5, 0, base); grad.addColorStop(0, accent); grad.addColorStop(1, accent + '22');
-    g.fillStyle = grad; g.globalAlpha = 0.55;
+    g.fillStyle = grad; g.globalAlpha = 0.16;
     for (let i = 0; i < n; i++) { const h = Math.max(3, lv[i] * H * 0.5); g.beginPath(); g.roundRect?.(i * (bw + gap), base - h, bw, h, Math.min(4, bw / 2)) ?? g.rect(i * (bw + gap), base - h, bw, h); g.fill(); }
   } else if (mode === 'wave') {
     const { lv, wave } = vizLevels(48);
-    g.globalAlpha = 0.85; g.lineWidth = 3; g.strokeStyle = accent; g.shadowColor = accent; g.shadowBlur = 18; g.beginPath();
+    g.globalAlpha = 0.3; g.lineWidth = 3; g.strokeStyle = accent; g.shadowColor = accent; g.shadowBlur = 18; g.beginPath();
     const pts = 120;
     for (let i = 0; i <= pts; i++) {
       const x = i / pts * W;
@@ -4119,6 +4155,7 @@ const A = {
   'tour-skip': () => endTour(false),
   'tour-open': () => openTour(),
   'kara-open': () => openKara(),
+  'np-up': el => { const i = S.queue.indexOf(el.dataset.id, S.qIndex + 1); if (i < 0) return; S.qIndex = i; loadCurrent(true); },
   'kara-version': (el, e) => chooseLyricVersion(e),
   'kara-sync': () => { if (!kara?.lines.length) return toast('Syncing needs timed lyrics'); kara.sync = !kara.sync; karaSyncUI(); },
   'kara-nudge': el => { if (kara?.lines.length) setKaraOfs((kara.ofs || 0) + (+el.dataset.d)); },

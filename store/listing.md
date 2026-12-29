@@ -64,7 +64,7 @@ Seylumi plays music files you already have. It does not download or provide copy
 
 - **App icon (512 × 512):** `../icons/icon-512.png`
 - **Feature graphic (1024 × 500):** `feature-graphic.png`
-- **Phone screenshots (1080 × 1920), upload in this order:** `1-home.png`, `2-now-playing.png`, `3-karaoke.png`, `4-daily-mix.png`, `5-library.png`, `6-year-in-music.png`, `7-radio.png`, `8-equalizer.png`
+- **Phone screenshots (1080 × 1920), upload in this order:** `1-home.png`, `2-now-playing.png`, `3-karaoke.png`, `4-playlists.png`, `5-library.png`, `6-year-in-music.png`, `7-radio.png`, `8-equalizer.png`
 - To retake them all: `node tools/store-shots.js` (made-up artists, covers, lyrics and stations)
 
 ## Answers for the Play Console questionnaires

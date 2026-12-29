@@ -106,7 +106,7 @@ async function seed({ ALBUMS, LYRICS }) {
   await p.evaluate(() => { document.querySelector('#kara [data-act="kara-close"]')?.click(); }); await wait(400);
   await p.evaluate(() => { if (!document.querySelector('#np').hidden) document.querySelector('#np header [data-act="close-np"]').click(); }); await wait(500);
   await go('#/home'); await wait(800); await shot('1-home.png');
-  await go('#/daily/0'); await shot('4-daily-mix.png');
+  await go('#/playlists'); await wait(400); await shot('4-playlists.png');
   await go('#/library/albums'); await shot('5-library.png');
   await go('#/year'); await wait(800); await shot('6-year-in-music.png');
   await go('#/online/radio'); await wait(1200); await p.evaluate(() => { document.querySelector('#view').scrollTop = 330; }); await wait(400); await shot('7-radio.png');

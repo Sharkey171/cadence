@@ -55,11 +55,11 @@
       "label": "Karaoke mode"
     },
     {
-      "src": "store/4-daily-mix.png",
+      "src": "store/4-playlists.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "A Daily Mix made from your music"
+      "label": "Your playlists"
     },
     {
       "src": "store/5-library.png",
